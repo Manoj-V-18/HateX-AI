@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Hate Speech Detector — NLP Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b0b14;
+      --card: #13131f;
+      --border: #1e1e35;
+      --red: #e74c3c;
+      --red2: #c0392b;
+      --green: #2ecc71;
+      --blue: #3498db;
+      --yellow: #f39c12;
+      --text: #e0e0e0;
+      --muted: #666;
+    }
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body { font-family:'Segoe UI',sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
+
+    /* ── Header ── */
+    header {
+      background: linear-gradient(135deg,#12122a,#1a1a3e);
+      padding: 18px 36px;
+      border-bottom: 2px solid var(--red);
+      display: flex; align-items: center; gap: 14px;
+    }
+    header h1 { font-size:1.5rem; color:#fff; letter-spacing:.5px; }
+    .badge { margin-left:auto; background:var(--red); color:#fff; padding:4px 14px; border-radius:20px; font-size:.75rem; font-weight:700; }
+    .model-pill {
+      font-size:.75rem; padding:4px 12px; border-radius:20px;
+      background:rgba(46,204,113,.15); color:var(--green); border:1px solid var(--green);
+    }
+    .model-pill.off { background:rgba(231,76,60,.1); color:var(--red); border-color:var(--red); }
+
+    /* ── Layout ── */
+    .container { max-width:1200px; margin:0 auto; padding:32px 20px; }
+    .tabs { display:flex; gap:6px; margin-bottom:28px; }
+    .tab {
+      padding:9px 22px; border-radius:8px 8px 0 0; cursor:pointer;
+      border:1px solid var(--border); background:var(--card); color:#888; font-weight:600; font-size:.9rem;
+      transition:all .2s;
+    }
+    .tab.active { background:var(--red); color:#fff; border-color:var(--red); }
+    .panel { display:none; }
+    .panel.active { display:block; }
+
+    /* ── Cards ── */
+    .card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:24px; margin-bottom:20px; }
+    .card-title { color:var(--red); font-size:.95rem; font-weight:700; margin-bottom:16px; display:flex; align-items:center; gap:8px; }
+
+    /* ── Form ── */
+    label { display:block; font-size:.8rem; color:#888; margin-bottom:5px; }
+    input[type="text"], input[type="number"], textarea {
+      width:100%; padding:11px 14px; border-radius:8px; border:1px solid var(--border);
+      background:#0f0f1e; color:var(--text); font-size:.95rem; margin-bottom:14px;
+    }
+    textarea { min-height:90px; resize:vertical; }
+    .btn {
+      background:var(--red); color:#fff; border:none; padding:11px 26px;
+      border-radius:8px; font-size:.95rem; font-weight:600; cursor:pointer; transition:background .2s;
+    }
+    .btn:hover { background:var(--red2); }
+    .btn:disabled { background:#444; cursor:not-allowed; }
+    .btn-outline {
+      background:transparent; color:var(--text); border:1px solid var(--border);
+      padding:7px 16px; border-radius:6px; font-size:.8rem; cursor:pointer; transition:all .2s;
+    }
+    .btn-outline:hover, .btn-outline.active { background:var(--red); color:#fff; border-color:var(--red); }
+
+    /* ── Single result ── */
+    .result-box { margin-top:18px; padding:20px; border-radius:10px; display:none; }
+    .result-box.hate { background:rgba(231,76,60,.12); border:1px solid var(--red); }
+    .result-box.safe { background:rgba(46,204,113,.1); border:1px solid var(--green); }
+    .result-label { font-size:1.4rem; font-weight:700; margin-bottom:6px; }
+    .conf-bar-wrap { margin-top:12px; }
+    .conf-bar-bg { background:#1e1e35; border-radius:6px; height:8px; margin-top:5px; }
+    .conf-bar-fill { height:8px; border-radius:6px; transition:width .6s; }
+
+    /* ── Stat cards ── */
+    .stats-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:14px; margin-bottom:20px; }
+    .stat-card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:18px; text-align:center; }
+    .stat-card .num { font-size:2rem; font-weight:700; }
+    .stat-card .lbl { font-size:.78rem; color:#888; margin-top:4px; }
+
+    /* ── Charts grid ── */
+    .charts-grid { display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-bottom:20px; }
+    @media(max-width:700px){ .charts-grid { grid-template-columns:1fr; } }
+    .chart-box { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:20px; }
+    .chart-box canvas { max-height:240px; }
+
+    /* ── Comment table ── */
+    .filter-row { display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap; align-items:center; }
+    .search-input { flex:1; min-width:180px; padding:8px 12px; border-radius:7px; border:1px solid var(--border); background:#0f0f1e; color:var(--text); font-size:.85rem; margin-bottom:0; }
+    .comment-table { width:100%; border-collapse:collapse; font-size:.85rem; }
+    .comment-table th { text-align:left; padding:10px 12px; color:#888; font-weight:600; border-bottom:1px solid var(--border); font-size:.78rem; text-transform:uppercase; letter-spacing:.5px; }
+    .comment-table td { padding:10px 12px; border-bottom:1px solid #111122; vertical-align:top; }
+    .comment-table tr:hover td { background:rgba(255,255,255,.02); }
+    .tag { display:inline-block; font-size:.72rem; padding:3px 9px; border-radius:10px; font-weight:700; white-space:nowrap; }
+    .tag.hate { background:rgba(231,76,60,.2); color:var(--red); border:1px solid var(--red); }
+    .tag.safe { background:rgba(46,204,113,.15); color:var(--green); border:1px solid var(--green); }
+    .score-bar-bg { background:#1e1e35; border-radius:4px; height:6px; margin-top:4px; width:80px; }
+    .score-bar-fill { height:6px; border-radius:4px; }
+    .author-cell { font-size:.78rem; color:#888; max-width:100px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .comment-cell { max-width:380px; line-height:1.45; color:#ccc; }
+    .table-wrap { max-height:420px; overflow-y:auto; }
+    .empty-msg { text-align:center; color:#555; padding:30px; }
+
+    /* ── Misc ── */
+    .error-msg { color:var(--red); background:rgba(231,76,60,.1); padding:11px 14px; border-radius:8px; margin-top:12px; font-size:.88rem; }
+    .loading-spinner { text-align:center; padding:30px; color:#555; font-size:.9rem; }
+    .section-divider { border:none; border-top:1px solid var(--border); margin:6px 0 18px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <span style="font-size:1.8rem">🛡️</span>
+  <h1>Hate Speech Detector</h1>
+  <span class="model-pill {% if not model_loaded %}off{% endif %}">
+    {% if model_loaded %}✅ Model Ready{% else %}⚠️ No Model{% endif %}
+  </span>
+  <div class="badge">NLP Dashboard</div>
+</header>
+
+<div class="container">
+  {% if not model_loaded %}
+  <div class="error-msg" style="margin-bottom:20px">
+    ⚠️ No trained model found. Run <code>python main.py --mode demo</code> first, then restart the app.
+  </div>
+  {% endif %}
+
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab('single',event)">💬 Single Comment</div>
+    <div class="tab" onclick="switchTab('youtube',event)">📹 YouTube Analyzer</div>
+  </div>
+
+  <!-- ══════════════ SINGLE COMMENT PANEL ══════════════ -->
+  <div class="panel active" id="tab-single">
+    <div class="card">
+      <div class="card-title">🔍 Analyze a Comment</div>
+      <label>Paste any comment below:</label>
+      <textarea id="singleComment" placeholder="e.g. This video is amazing! or I hate these people..."></textarea>
+      <button class="btn" onclick="predictSingle()">🔍 Analyze</button>
+      <div class="result-box" id="singleResult">
+        <div class="result-label" id="resultLabel"></div>
+        <div style="font-size:.85rem;color:#aaa;margin-top:4px" id="resultCleaned"></div>
+        <div class="conf-bar-wrap">
+          <div style="display:flex;justify-content:space-between;font-size:.8rem;color:#888">
+            <span>Prediction Confidence</span>
+            <span id="confPct"></span>
+          </div>
+          <div class="conf-bar-bg">
+            <div class="conf-bar-fill" id="confFill"></div>
+          </div>
+        </div>
+      </div>
+      <div class="error-msg" id="singleError" style="display:none"></div>
+    </div>
+  </div>
+
+  <!-- ══════════════ YOUTUBE PANEL ══════════════ -->
+  <div class="panel" id="tab-youtube">
+    <div class="card">
+      <div class="card-title">📹 YouTube Video Comment Analyzer</div>
+      <div style="display:grid;grid-template-columns:1fr auto;gap:14px;align-items:end">
+        <div>
+          <label>YouTube Video URL</label>
+          <input type="text" id="videoUrl" placeholder="https://www.youtube.com/watch?v=VIDEO_ID" style="margin-bottom:0"/>
+        </div>
+        <div>
+          <label>Max Comments</label>
+          <input type="number" id="maxComments" value="100" min="10" max="500" style="width:100px;margin-bottom:0"/>
+        </div>
+      </div>
+      <div style="margin-top:14px">
+        <button class="btn" id="fetchBtn" onclick="fetchAndPredict()">📥 Fetch &amp; Analyze</button>
+      </div>
+      <div class="error-msg" id="ytError" style="display:none"></div>
+    </div>
+
+    <!-- Results section (hidden until data loads) -->
+    <div id="ytResults" style="display:none">
+
+      <!-- Stat cards -->
+      <div class="stats-grid" id="statsGrid"></div>
+
+      <!-- Charts row -->
+      <div class="charts-grid">
+        <div class="chart-box">
+          <div class="card-title">🥧 Hate vs Safe Distribution</div>
+          <canvas id="donutChart"></canvas>
+        </div>
+        <div class="chart-box">
+          <div class="card-title">📊 Confidence Score Distribution</div>
+          <canvas id="confChart"></canvas>
+        </div>
+        <div class="chart-box">
+          <div class="card-title">👤 Top Hate Speech Authors</div>
+          <canvas id="authorsChart"></canvas>
+        </div>
+        <div class="chart-box">
+          <div class="card-title">🎯 Avg Confidence by Label</div>
+          <canvas id="avgConfChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Comment table -->
+      <div class="card">
+        <div class="card-title">💬 Comment Predictions</div>
+        <div class="filter-row">
+          <input class="search-input" id="searchBox" placeholder="🔎 Search comments..." oninput="applyFilter()"/>
+          <button class="btn-outline active" id="fAll"  onclick="setFilter('all')">All</button>
+          <button class="btn-outline"        id="fHate" onclick="setFilter('hate')">🚨 Hate</button>
+          <button class="btn-outline"        id="fSafe" onclick="setFilter('safe')">✅ Safe</button>
+        </div>
+        <div class="table-wrap">
+          <table class="comment-table">
+            <thead>
+              <tr>
+                <th>Label</th>
+                <th>Author</th>
+                <th>Comment</th>
+                <th>Confidence</th>
+                <th>Likes</th>
+              </tr>
+            </thead>
+            <tbody id="commentTbody"></tbody>
+          </table>
+        </div>
+        <div id="tableEmpty" class="empty-msg" style="display:none">No comments match the filter.</div>
+      </div>
+
+    </div><!-- /ytResults -->
+  </div>
+</div><!-- /container -->
+
+<script>
+  let allComments = [];
+  let activeFilter = 'all';
+  let donutChart, confChart, authorsChart, avgConfChart;
+
+  // ── Tab switching ──────────────────────────────────────
+  function switchTab(tab, e) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    e.target.classList.add('active');
+    document.getElementById('tab-' + tab).classList.add('active');
+  }
+
+  // ── Single comment predict ─────────────────────────────
+  async function predictSingle() {
+    const comment = document.getElementById('singleComment').value.trim();
+    const box = document.getElementById('singleResult');
+    const err = document.getElementById('singleError');
+    err.style.display = 'none'; box.style.display = 'none';
+    if (!comment) { err.textContent = 'Please enter a comment.'; err.style.display='block'; return; }
+    try {
+      const res = await fetch('/api/predict', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({comment})
+      });
+      const d = await res.json();
+      if (d.error) throw new Error(d.error);
+      const isHate = d.label_code === 1;
+      const pct = d.confidence ? (d.confidence * 100).toFixed(1) : null;
+      box.className = 'result-box ' + (isHate ? 'hate' : 'safe');
+      document.getElementById('resultLabel').textContent = d.label;
+      document.getElementById('resultCleaned').textContent = `Cleaned: "${d.cleaned}"`;
+      document.getElementById('confPct').textContent = pct ? pct + '%' : 'N/A';
+      const fill = document.getElementById('confFill');
+      fill.style.width = (pct || 0) + '%';
+      fill.style.background = isHate ? '#e74c3c' : '#2ecc71';
+      box.style.display = 'block';
+    } catch(e) { err.textContent = 'Error: ' + e.message; err.style.display='block'; }
+  }
+
+  // ── YouTube fetch & predict ────────────────────────────
+  async function fetchAndPredict() {
+    const videoUrl = document.getElementById('videoUrl').value.trim();
+    const maxComments = document.getElementById('maxComments').value;
+    const btn = document.getElementById('fetchBtn');
+    const err = document.getElementById('ytError');
+    err.style.display = 'none';
+    document.getElementById('ytResults').style.display = 'none';
+    if (!videoUrl) { err.textContent = 'Please enter a YouTube URL.'; err.style.display='block'; return; }
+    btn.disabled = true; btn.textContent = '⏳ Fetching & Analyzing...';
+    try {
+      const res = await fetch('/api/fetch_and_predict', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({video_url: videoUrl, max_comments: parseInt(maxComments)})
+      });
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+      allComments = data.results;
+      renderStats(data);
+      renderCharts(data);
+      activeFilter = 'all';
+      setFilter('all');
+      document.getElementById('ytResults').style.display = 'block';
+    } catch(e) { err.textContent = 'Error: ' + e.message; err.style.display='block'; }
+    finally { btn.disabled = false; btn.textContent = '📥 Fetch & Analyze'; }
+  }
+
+  // ── Stat cards ─────────────────────────────────────────
+  function renderStats(data) {
+    const avgConf = data.avg_hate_confidence || 0;
+    document.getElementById('statsGrid').innerHTML = `
+      <div class="stat-card">
+        <div class="num">${data.total}</div>
+        <div class="lbl">Total Comments</div>
+      </div>
+      <div class="stat-card">
+        <div class="num" style="color:#e74c3c">${data.hate_count}</div>
+        <div class="lbl">🚨 Hate Speech</div>
+      </div>
+      <div class="stat-card">
+        <div class="num" style="color:#2ecc71">${data.safe_count}</div>
+        <div class="lbl">✅ Safe Comments</div>
+      </div>
+      <div class="stat-card">
+        <div class="num" style="color:#f39c12">${data.hate_percentage}%</div>
+        <div class="lbl">Hate Rate</div>
+      </div>
+      <div class="stat-card">
+        <div class="num" style="color:#3498db">${data.avg_hate_confidence}%</div>
+        <div class="lbl">Avg Hate Confidence</div>
+      </div>
+      <div class="stat-card">
+        <div class="num" style="color:#9b59b6">${data.avg_safe_confidence}%</div>
+        <div class="lbl">Avg Safe Confidence</div>
+      </div>
+    `;
+  }
+
+  // ── Charts ─────────────────────────────────────────────
+  function destroyChart(c) { if (c) c.destroy(); }
+
+  function renderCharts(data) {
+    // 1. Donut — hate vs safe
+    destroyChart(donutChart);
+    donutChart = new Chart(document.getElementById('donutChart'), {
+      type: 'doughnut',
+      data: {
+        labels: ['🚨 Hate Speech', '✅ Safe'],
+        datasets: [{
+          data: [data.hate_count, data.safe_count],
+          backgroundColor: ['#e74c3c', '#2ecc71'],
+          borderColor: ['#c0392b', '#27ae60'],
+          borderWidth: 2
+        }]
+      },
+      options: {
+        plugins: {
+          legend: { labels: { color: '#ccc', font: { size: 13 } } },
+          tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${ctx.parsed} (${((ctx.parsed/data.total)*100).toFixed(1)}%)` } }
+        },
+        cutout: '65%'
+      }
+    });
+
+    // 2. Confidence distribution bar
+    destroyChart(confChart);
+    confChart = new Chart(document.getElementById('confChart'), {
+      type: 'bar',
+      data: {
+        labels: ['0–20%', '20–40%', '40–60%', '60–80%', '80–100%'],
+        datasets: [{
+          label: 'Comments',
+          data: data.confidence_buckets,
+          backgroundColor: ['#e74c3c','#e67e22','#f1c40f','#2ecc71','#3498db'],
+          borderRadius: 6
+        }]
+      },
+      options: {
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color:'#888' }, grid: { color:'#1e1e35' } },
+          y: { ticks: { color:'#888' }, grid: { color:'#1e1e35' }, beginAtZero: true }
+        }
+      }
+    });
+
+    // 3. Top hate authors horizontal bar
+    destroyChart(authorsChart);
+    const authors = data.top_hate_authors || [];
+    authorsChart = new Chart(document.getElementById('authorsChart'), {
+      type: 'bar',
+      data: {
+        labels: authors.length ? authors.map(a => a.author) : ['No hate comments'],
+        datasets: [{
+          label: 'Hate Comments',
+          data: authors.length ? authors.map(a => a.count) : [0],
+          backgroundColor: '#e74c3c',
+          borderRadius: 6
+        }]
+      },
+      options: {
+        indexAxis: 'y',
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color:'#888' }, grid: { color:'#1e1e35' }, beginAtZero: true },
+          y: { ticks: { color:'#ccc', font:{ size:11 } }, grid: { color:'#1e1e35' } }
+        }
+      }
+    });
+
+    // 4. Avg confidence per label
+    destroyChart(avgConfChart);
+    avgConfChart = new Chart(document.getElementById('avgConfChart'), {
+      type: 'bar',
+      data: {
+        labels: ['🚨 Hate Speech', '✅ Safe Comments'],
+        datasets: [{
+          label: 'Avg Confidence %',
+          data: [data.avg_hate_confidence, data.avg_safe_confidence],
+          backgroundColor: ['#e74c3c', '#2ecc71'],
+          borderRadius: 8
+        }]
+      },
+      options: {
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color:'#ccc' }, grid: { color:'#1e1e35' } },
+          y: { ticks: { color:'#888' }, grid: { color:'#1e1e35' }, beginAtZero: true, max: 100,
+               title: { display: true, text: 'Confidence %', color:'#888' } }
+        }
+      }
+    });
+  }
+
+  // ── Comment table ──────────────────────────────────────
+  function setFilter(f) {
+    activeFilter = f;
+    ['All','Hate','Safe'].forEach(x => {
+      const el = document.getElementById('f' + x);
+      if (el) el.classList.toggle('active', f === x.toLowerCase());
+    });
+    applyFilter();
+  }
+
+  function applyFilter() {
+    const q = (document.getElementById('searchBox').value || '').toLowerCase();
+    let list = allComments;
+    if (activeFilter === 'hate') list = list.filter(c => c.label_code === 1);
+    else if (activeFilter === 'safe') list = list.filter(c => c.label_code === 0);
+    if (q) list = list.filter(c => (c.comment||'').toLowerCase().includes(q) || (c.author||'').toLowerCase().includes(q));
+    renderTable(list);
+  }
+
+  function renderTable(comments) {
+    const tbody = document.getElementById('commentTbody');
+    const empty = document.getElementById('tableEmpty');
+    if (!comments.length) {
+      tbody.innerHTML = '';
+      empty.style.display = 'block';
+      return;
+    }
+    empty.style.display = 'none';
+    tbody.innerHTML = comments.map(c => {
+      const isHate = c.label_code === 1;
+      const pct = c.confidence ? (c.confidence * 100).toFixed(1) : null;
+      const barColor = isHate ? '#e74c3c' : '#2ecc71';
+      return `
+        <tr>
+          <td><span class="tag ${isHate ? 'hate' : 'safe'}">${isHate ? '🚨 Hate' : '✅ Safe'}</span></td>
+          <td class="author-cell" title="${esc(c.author)}">${esc(c.author || 'Anonymous')}</td>
+          <td class="comment-cell">${esc(c.comment)}</td>
+          <td>
+            <span style="font-size:.8rem;color:${barColor};font-weight:600">${pct ? pct+'%' : 'N/A'}</span>
+            ${pct ? `<div class="score-bar-bg"><div class="score-bar-fill" style="width:${pct}%;background:${barColor}"></div></div>` : ''}
+          </td>
+          <td style="color:#888;font-size:.8rem">👍 ${c.likes || 0}</td>
+        </tr>`;
+    }).join('');
+  }
+
+  function esc(s) {
+    return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+</script>
+</body>
+</html>
